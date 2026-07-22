@@ -1,0 +1,35 @@
+{
+  "gemini": {
+    "apiKey": "replace-with-gemini-api-key",
+    "model": "gemini-3.6-flash",
+    "promptPath": null,
+    "requestTimeoutSeconds": 600,
+    "fileProcessingTimeoutSeconds": 300
+  },
+  "notion": {
+    "apiKey": "replace-with-notion-api-key",
+    "dataSourceID": "replace-with-notion-data-source-id",
+    "databaseID": null,
+    "titleProperty": "Name",
+    "sourceHashProperty": "Source Hash",
+    "apiVersion": "2026-03-11",
+    "requestTimeoutSeconds": 60
+  },
+  "paths": {
+    "inbox": "~/Documents/MeetingRecordings",
+    "state": "~/Library/Application Support/MeetingMinutes",
+    "log": "~/Library/Logs/MeetingMinutes/meeting-minutes.log"
+  },
+  "processing": {
+    "stabilityIntervalSeconds": 2,
+    "stabilitySampleCount": 3,
+    "stabilityTimeoutSeconds": 1800,
+    "maxRetryAttempts": 3,
+    "retryBaseDelaySeconds": 1
+  },
+  "collector": {
+    "voiceMemosPath": "~/Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings",
+    "voiceMemosMetadataPath": "~/Library/Group Containers/group.com.apple.VoiceMemos.shared",
+    "voiceMemosFolderName": "회의록"
+  }
+}

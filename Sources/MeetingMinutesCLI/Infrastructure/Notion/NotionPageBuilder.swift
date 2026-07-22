@@ -1,0 +1,142 @@
+import Foundation
+
+struct NotionPageBuilder {
+    private let titleProperty: String
+    private let sourceHashProperty: String
+    private let encoder = JSONEncoder()
+
+    init(titleProperty: String, sourceHashProperty: String) {
+        self.titleProperty = titleProperty
+        self.sourceHashProperty = sourceHashProperty
+    }
+
+    func build(
+        dataSourceID: String,
+        title: String,
+        contentHash: String,
+        minutes: MeetingMinutes
+    ) throws -> Data {
+        guard minutes.containsWorkContent else {
+            throw ProcessingError.invalidGeminiResponse(
+                "비업무 녹음은 Notion 페이지로 만들 수 없습니다."
+            )
+        }
+
+        var blocks: [JSONValue] = []
+        appendSection("전체 요약", lines: [minutes.summary], to: &blocks)
+        appendSection("핵심 논의 사항", lines: minutes.keyDiscussionPoints, to: &blocks)
+        appendSection("결정 사항", lines: minutes.decisions, to: &blocks)
+        appendSection(
+            "담당자별 할 일",
+            lines: minutes.actionItems.map(formatActionItem),
+            to: &blocks
+        )
+        appendSection("기한", lines: minutes.deadlines.map(formatDeadline), to: &blocks)
+        appendSection("미해결 문제", lines: minutes.unresolvedIssues, to: &blocks)
+        appendSection("추가 확인 사항", lines: minutes.followUpItems, to: &blocks)
+
+        guard blocks.count <= 100 else {
+            throw ProcessingError.invalidGeminiResponse(
+                "회의록이 Notion의 요청당 블록 제한을 초과했습니다."
+            )
+        }
+
+        let safeTitle = String(title.prefix(1_900))
+        let body = JSONValue.object([
+            "parent": .object([
+                "type": .string("data_source_id"),
+                "data_source_id": .string(dataSourceID)
+            ]),
+            "properties": .object([
+                titleProperty: .object([
+                    "title": .array([richText(safeTitle)])
+                ]),
+                sourceHashProperty: .object([
+                    "rich_text": .array([richText(contentHash)])
+                ])
+            ]),
+            "children": .array(blocks)
+        ])
+        let data = try encoder.encode(body)
+        guard data.count <= 500_000 else {
+            throw ProcessingError.invalidGeminiResponse(
+                "회의록이 Notion의 요청 크기 제한을 초과했습니다."
+            )
+        }
+        return data
+    }
+
+    private func appendSection(
+        _ title: String,
+        lines: [String],
+        to blocks: inout [JSONValue]
+    ) {
+        blocks.append(block(type: "heading_2", text: title))
+        let cleaned = lines
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let content = cleaned.isEmpty
+            ? "없음"
+            : cleaned.map { "• \($0)" }.joined(separator: "\n")
+
+        for chunk in chunks(content, limit: 1_800) {
+            blocks.append(block(type: "paragraph", text: chunk))
+        }
+    }
+
+    private func block(type: String, text: String) -> JSONValue {
+        .object([
+            "object": .string("block"),
+            "type": .string(type),
+            type: .object([
+                "rich_text": .array([richText(text)])
+            ])
+        ])
+    }
+
+    private func richText(_ content: String) -> JSONValue {
+        .object([
+            "type": .string("text"),
+            "text": .object([
+                "content": .string(content)
+            ])
+        ])
+    }
+
+    private func chunks(_ text: String, limit: Int) -> [String] {
+        guard text.count > limit else { return [text] }
+        var result: [String] = []
+        var start = text.startIndex
+
+        while start < text.endIndex {
+            let end = text.index(start, offsetBy: limit, limitedBy: text.endIndex)
+                ?? text.endIndex
+            result.append(String(text[start..<end]))
+            start = end
+        }
+        return result
+    }
+
+    private func formatActionItem(_ item: ActionItem) -> String {
+        var text = "[\(item.assignee)] \(item.task)"
+        if let deadline = item.deadline {
+            text += " — 기한: \(deadlineText(deadline))"
+        }
+        return text
+    }
+
+    private func formatDeadline(_ deadline: Deadline) -> String {
+        let owner = deadline.owner.map { "[\($0)] " } ?? ""
+        return "\(owner)\(deadline.subject) — \(deadlineText(deadline))"
+    }
+
+    private func deadlineText(_ deadline: Deadline) -> String {
+        if let normalizedDate = deadline.normalizedDate, !normalizedDate.isEmpty {
+            if deadline.originalExpression.isEmpty || deadline.originalExpression == normalizedDate {
+                return normalizedDate
+            }
+            return "\(normalizedDate) (발화: \(deadline.originalExpression))"
+        }
+        return deadline.originalExpression.isEmpty ? "미정" : deadline.originalExpression
+    }
+}

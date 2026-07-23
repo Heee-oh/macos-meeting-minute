@@ -1,4 +1,5 @@
 import Foundation
+import MeetingMinutesIPC
 
 struct AppConfig {
     struct Gemini {
@@ -15,6 +16,7 @@ struct AppConfig {
         let databaseID: String?
         let titleProperty: String
         let sourceHashProperty: String
+        let additionalProperties: [NotionAdditionalProperty]
         let apiVersion: String
         let requestTimeoutSeconds: TimeInterval
     }
@@ -65,6 +67,7 @@ struct FileConfig: Decodable {
         var databaseID: String?
         var titleProperty: String?
         var sourceHashProperty: String?
+        var additionalProperties: [NotionAdditionalProperty]?
         var apiVersion: String?
         var requestTimeoutSeconds: TimeInterval?
     }

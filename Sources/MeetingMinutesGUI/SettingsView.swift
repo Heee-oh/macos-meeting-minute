@@ -1,3 +1,4 @@
+import MeetingMinutesIPC
 import SwiftUI
 
 struct SettingsView: View {
@@ -52,7 +53,38 @@ struct SettingsView: View {
                         text: $model.sourceHashPropertyName
                     )
                     .textFieldStyle(.roundedBorder)
-                    Text("저장하면 기존 Title 속성을 지정한 이름으로 맞추고, Rich text 속성이 없으면 추가합니다. 다른 타입의 기존 속성은 자동 변환하지 않습니다.")
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach($model.additionalProperties) { $property in
+                            HStack {
+                                TextField("추가 속성 이름", text: $property.name)
+                                    .textFieldStyle(.roundedBorder)
+                                Picker("값", selection: $property.valueSource) {
+                                    ForEach(NotionPropertyValueSource.allCases, id: \.self) {
+                                        Text($0.title).tag($0)
+                                    }
+                                }
+                                .labelsHidden()
+                                .frame(width: 210)
+                                Button {
+                                    model.removeNotionProperty(id: property.id)
+                                } label: {
+                                    Image(systemName: "trash")
+                                }
+                                .buttonStyle(.borderless)
+                                .help("추가 속성 삭제")
+                            }
+                        }
+
+                        Button {
+                            model.addNotionProperty()
+                        } label: {
+                            Label("속성 추가", systemImage: "plus")
+                        }
+                        .disabled(model.additionalProperties.count >= 20)
+                    }
+
+                    Text("저장하면 Title 이름을 맞추고 필요한 속성을 추가합니다. 생성 날짜는 Notion이 자동 입력하며, 회의 날짜와 원본 파일명은 새 회의록 페이지에 기록됩니다. 기존 속성의 타입은 자동 변환하지 않습니다.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -108,7 +140,7 @@ struct SettingsView: View {
             }
             .padding()
         }
-        .frame(width: 660, height: 650)
+        .frame(width: 720, height: 760)
         .task { model.load() }
     }
 

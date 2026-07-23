@@ -1,4 +1,5 @@
 import Foundation
+import MeetingMinutesIPC
 import XCTest
 @testable import MeetingMinutesGUI
 
@@ -132,6 +133,101 @@ final class NotionSchemaManagerTests: XCTestCase {
         )
     }
 
+    func testAddsMultipleConfiguredPropertiesInOnePatch() async throws {
+        let additionalProperties = [
+            NotionAdditionalProperty(name: "생성 날짜", valueSource: .createdTime),
+            NotionAdditionalProperty(name: "회의 날짜", valueSource: .recordingDate),
+            NotionAdditionalProperty(name: "원본 파일명", valueSource: .sourceFileName)
+        ]
+        MockNotionURLProtocol.handler = { request in
+            if request.httpMethod == "GET" {
+                return (200, Self.dataSourceJSON(
+                    titleName: "회의록",
+                    includesSourceHash: true
+                ))
+            }
+            return (200, Self.dataSourceJSON(
+                titleName: "회의록",
+                includesSourceHash: true,
+                additionalProperties: [
+                    "생성 날짜": "created_time",
+                    "회의 날짜": "date",
+                    "원본 파일명": "rich_text"
+                ]
+            ))
+        }
+        let manager = NotionSchemaManager(session: makeSession())
+        let base = configuration()
+        let configured = NotionSchemaConfiguration(
+            apiKey: base.apiKey,
+            targetKind: base.targetKind,
+            targetID: base.targetID,
+            apiVersion: base.apiVersion,
+            titlePropertyName: base.titlePropertyName,
+            sourceHashPropertyName: base.sourceHashPropertyName,
+            additionalProperties: additionalProperties
+        )
+
+        let result = try await manager.ensureRequiredProperties(configuration: configured)
+
+        XCTAssertEqual(result.additionalPropertiesAdded, 3)
+        let patch = try XCTUnwrap(
+            MockNotionURLProtocol.recordedRequests.first { $0.httpMethod == "PATCH" }
+        )
+        let body = try XCTUnwrap(patch.httpBody)
+        let document = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: body) as? [String: Any]
+        )
+        let properties = try XCTUnwrap(document["properties"] as? [String: Any])
+        XCTAssertNotNil(
+            (properties["생성 날짜"] as? [String: Any])?["created_time"]
+        )
+        XCTAssertNotNil((properties["회의 날짜"] as? [String: Any])?["date"])
+        XCTAssertNotNil((properties["원본 파일명"] as? [String: Any])?["rich_text"])
+    }
+
+    func testExistingAdditionalPropertyWithWrongTypeIsNeverConverted() async throws {
+        MockNotionURLProtocol.handler = { _ in
+            (
+                200,
+                Self.dataSourceJSON(
+                    titleName: "회의록",
+                    includesSourceHash: true,
+                    additionalProperties: ["생성 날짜": "date"]
+                )
+            )
+        }
+        let manager = NotionSchemaManager(session: makeSession())
+        let base = configuration()
+        let configured = NotionSchemaConfiguration(
+            apiKey: base.apiKey,
+            targetKind: base.targetKind,
+            targetID: base.targetID,
+            apiVersion: base.apiVersion,
+            titlePropertyName: base.titlePropertyName,
+            sourceHashPropertyName: base.sourceHashPropertyName,
+            additionalProperties: [
+                NotionAdditionalProperty(name: "생성 날짜", valueSource: .createdTime)
+            ]
+        )
+
+        do {
+            _ = try await manager.ensureRequiredProperties(configuration: configured)
+            XCTFail("추가 속성 타입 충돌은 실패해야 합니다.")
+        } catch NotionSchemaManagerError.additionalPropertyTypeConflict(
+            let name,
+            let expectedType
+        ) {
+            XCTAssertEqual(name, "생성 날짜")
+            XCTAssertEqual(expectedType, "created_time")
+        } catch {
+            XCTFail("예상하지 못한 오류: \(error)")
+        }
+        XCTAssertFalse(
+            MockNotionURLProtocol.recordedRequests.contains { $0.httpMethod == "PATCH" }
+        )
+    }
+
     private func makeSession() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [MockNotionURLProtocol.self]
@@ -151,7 +247,8 @@ final class NotionSchemaManagerTests: XCTestCase {
 
     private static func dataSourceJSON(
         titleName: String,
-        includesSourceHash: Bool
+        includesSourceHash: Bool,
+        additionalProperties: [String: String] = [:]
     ) -> Data {
         var properties: [String: Any] = [
             titleName: [
@@ -167,6 +264,14 @@ final class NotionSchemaManagerTests: XCTestCase {
                 "name": "Source Hash",
                 "type": "rich_text",
                 "rich_text": [:]
+            ]
+        }
+        for (name, type) in additionalProperties {
+            properties[name] = [
+                "id": name,
+                "name": name,
+                "type": type,
+                type: [:]
             ]
         }
         return try! JSONSerialization.data(withJSONObject: ["properties": properties])

@@ -1,4 +1,5 @@
 import Foundation
+import MeetingMinutesIPC
 import XCTest
 @testable import MeetingMinutesCLI
 
@@ -50,13 +51,20 @@ final class NotionPageBuilderTests: XCTestCase {
         )
         let builder = NotionPageBuilder(
             titleProperty: "Name",
-            sourceHashProperty: "Source Hash"
+            sourceHashProperty: "Source Hash",
+            additionalProperties: [
+                NotionAdditionalProperty(name: "생성 날짜", valueSource: .createdTime),
+                NotionAdditionalProperty(name: "회의 날짜", valueSource: .recordingDate),
+                NotionAdditionalProperty(name: "원본 파일명", valueSource: .sourceFileName)
+            ]
         )
 
         let data = try builder.build(
             dataSourceID: String(repeating: "a", count: 32),
             title: "백엔드 회의록",
             contentHash: String(repeating: "b", count: 64),
+            sourceFileName: "meeting.m4a",
+            sourceModificationDate: Date(timeIntervalSince1970: 1_700_000_000),
             minutes: minutes
         )
 
@@ -68,5 +76,18 @@ final class NotionPageBuilderTests: XCTestCase {
             return XCTFail("Notion 페이지 본문이 유효하지 않습니다.")
         }
         XCTAssertLessThanOrEqual(children.count, 100)
+
+        let document = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: data) as? [String: Any]
+        )
+        let properties = try XCTUnwrap(document["properties"] as? [String: Any])
+        XCTAssertNil(properties["생성 날짜"])
+        let meetingDate = try XCTUnwrap(properties["회의 날짜"] as? [String: Any])
+        let dateValue = try XCTUnwrap(meetingDate["date"] as? [String: Any])
+        XCTAssertNotNil(dateValue["start"] as? String)
+        let sourceFileName = try XCTUnwrap(
+            properties["원본 파일명"] as? [String: Any]
+        )
+        XCTAssertNotNil(sourceFileName["rich_text"] as? [[String: Any]])
     }
 }

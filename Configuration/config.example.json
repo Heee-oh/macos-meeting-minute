@@ -12,6 +12,12 @@
     "databaseID": null,
     "titleProperty": "Name",
     "sourceHashProperty": "Source Hash",
+    "additionalProperties": [
+      {
+        "name": "생성 날짜",
+        "valueSource": "createdTime"
+      }
+    ],
     "apiVersion": "2026-03-11",
     "requestTimeoutSeconds": 60
   },

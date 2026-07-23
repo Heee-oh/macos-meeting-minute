@@ -1,4 +1,5 @@
 import Foundation
+import MeetingMinutesIPC
 import XCTest
 @testable import MeetingMinutesCLI
 
@@ -45,6 +46,12 @@ final class ConfigLoaderTests: XCTestCase {
         let config = """
         {
           "paths": { "inbox": "\(inbox.path)" },
+          "notion": {
+            "additionalProperties": [
+              { "name": "생성 날짜", "valueSource": "createdTime" },
+              { "name": "회의 날짜", "valueSource": "recordingDate" }
+            ]
+          },
           "collector": {
             "voiceMemosPath": "\(recordings.path)",
             "voiceMemosFolderName": "회의록"
@@ -68,5 +75,12 @@ final class ConfigLoaderTests: XCTestCase {
             recordings.deletingLastPathComponent().path
         )
         XCTAssertEqual(loaded.collector.voiceMemosFolderName, "회의록")
+        XCTAssertEqual(
+            loaded.notion.additionalProperties,
+            [
+                NotionAdditionalProperty(name: "생성 날짜", valueSource: .createdTime),
+                NotionAdditionalProperty(name: "회의 날짜", valueSource: .recordingDate)
+            ]
+        )
     }
 }

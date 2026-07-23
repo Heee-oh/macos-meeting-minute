@@ -1,19 +1,28 @@
 import Foundation
+import MeetingMinutesIPC
 
 struct NotionPageBuilder {
     private let titleProperty: String
     private let sourceHashProperty: String
+    private let additionalProperties: [NotionAdditionalProperty]
     private let encoder = JSONEncoder()
 
-    init(titleProperty: String, sourceHashProperty: String) {
+    init(
+        titleProperty: String,
+        sourceHashProperty: String,
+        additionalProperties: [NotionAdditionalProperty] = []
+    ) {
         self.titleProperty = titleProperty
         self.sourceHashProperty = sourceHashProperty
+        self.additionalProperties = additionalProperties
     }
 
     func build(
         dataSourceID: String,
         title: String,
         contentHash: String,
+        sourceFileName: String = "",
+        sourceModificationDate: Date = Date(timeIntervalSince1970: 0),
         minutes: MeetingMinutes
     ) throws -> Data {
         guard minutes.containsWorkContent else {
@@ -42,19 +51,31 @@ struct NotionPageBuilder {
         }
 
         let safeTitle = String(title.prefix(1_900))
+        var properties: [String: JSONValue] = [
+            titleProperty: .object([
+                "title": .array([richText(safeTitle)])
+            ]),
+            sourceHashProperty: .object([
+                "rich_text": .array([richText(contentHash)])
+            ])
+        ]
+        for property in additionalProperties {
+            guard let value = additionalPropertyValue(
+                property,
+                sourceFileName: sourceFileName,
+                sourceModificationDate: sourceModificationDate
+            ) else {
+                continue
+            }
+            properties[property.name] = value
+        }
+
         let body = JSONValue.object([
             "parent": .object([
                 "type": .string("data_source_id"),
                 "data_source_id": .string(dataSourceID)
             ]),
-            "properties": .object([
-                titleProperty: .object([
-                    "title": .array([richText(safeTitle)])
-                ]),
-                sourceHashProperty: .object([
-                    "rich_text": .array([richText(contentHash)])
-                ])
-            ]),
+            "properties": .object(properties),
             "children": .array(blocks)
         ])
         let data = try encoder.encode(body)
@@ -64,6 +85,30 @@ struct NotionPageBuilder {
             )
         }
         return data
+    }
+
+    private func additionalPropertyValue(
+        _ property: NotionAdditionalProperty,
+        sourceFileName: String,
+        sourceModificationDate: Date
+    ) -> JSONValue? {
+        switch property.valueSource {
+        case .createdTime:
+            // Notion fills created_time properties automatically and rejects explicit values.
+            return nil
+        case .recordingDate:
+            return .object([
+                "date": .object([
+                    "start": .string(Self.iso8601.string(from: sourceModificationDate))
+                ])
+            ])
+        case .sourceFileName:
+            return .object([
+                "rich_text": .array([
+                    richText(String(sourceFileName.prefix(1_900)))
+                ])
+            ])
+        }
     }
 
     private func appendSection(
@@ -139,4 +184,10 @@ struct NotionPageBuilder {
         }
         return deadline.originalExpression.isEmpty ? "미정" : deadline.originalExpression
     }
+
+    private static let iso8601: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
 }

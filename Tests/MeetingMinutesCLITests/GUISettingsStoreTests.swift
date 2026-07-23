@@ -1,4 +1,5 @@
 import Foundation
+import MeetingMinutesIPC
 import XCTest
 @testable import MeetingMinutesGUI
 
@@ -42,6 +43,7 @@ final class GUISettingsStoreTests: XCTestCase {
         XCTAssertEqual(snapshot.notionTargetID, "1234567890abcdef1234567890abcdef")
         XCTAssertEqual(snapshot.titlePropertyName, "Name")
         XCTAssertEqual(snapshot.sourceHashPropertyName, "Source Hash")
+        XCTAssertEqual(snapshot.additionalProperties, [])
     }
 
     func testMissingConfigurationLoadsSafeEditableDefaults() throws {
@@ -58,6 +60,7 @@ final class GUISettingsStoreTests: XCTestCase {
         XCTAssertEqual(snapshot.notionTargetID, "")
         XCTAssertEqual(snapshot.titlePropertyName, "Name")
         XCTAssertEqual(snapshot.sourceHashPropertyName, "Source Hash")
+        XCTAssertEqual(snapshot.additionalProperties, [])
         let expectedInbox = URL(
             fileURLWithPath: temporaryRoot
                 .appendingPathComponent("Documents/MeetingRecordings")
@@ -87,6 +90,20 @@ final class GUISettingsStoreTests: XCTestCase {
                 notionTargetID: "abcdefabcdefabcdefabcdefabcdefab",
                 titlePropertyName: "회의록",
                 sourceHashPropertyName: "원본 해시",
+                additionalProperties: [
+                    NotionAdditionalProperty(
+                        name: "생성 날짜",
+                        valueSource: .createdTime
+                    ),
+                    NotionAdditionalProperty(
+                        name: "회의 날짜",
+                        valueSource: .recordingDate
+                    ),
+                    NotionAdditionalProperty(
+                        name: "원본 파일명",
+                        valueSource: .sourceFileName
+                    )
+                ],
                 inboxURL: newInbox
             )
         )
@@ -100,6 +117,20 @@ final class GUISettingsStoreTests: XCTestCase {
         XCTAssertTrue(notion["dataSourceID"] is NSNull)
         XCTAssertEqual(notion["titleProperty"] as? String, "회의록")
         XCTAssertEqual(notion["sourceHashProperty"] as? String, "원본 해시")
+        let additionalProperties = try XCTUnwrap(
+            notion["additionalProperties"] as? [[String: String]]
+        )
+        XCTAssertEqual(additionalProperties.count, 3)
+        XCTAssertEqual(additionalProperties[0]["name"], "생성 날짜")
+        XCTAssertEqual(additionalProperties[0]["valueSource"], "createdTime")
+        XCTAssertEqual(
+            snapshot.additionalProperties,
+            [
+                NotionAdditionalProperty(name: "생성 날짜", valueSource: .createdTime),
+                NotionAdditionalProperty(name: "회의 날짜", valueSource: .recordingDate),
+                NotionAdditionalProperty(name: "원본 파일명", valueSource: .sourceFileName)
+            ]
+        )
         XCTAssertEqual(document["customValue"] as? String, "preserved")
         XCTAssertEqual(snapshot.inboxURL, newInbox)
 
@@ -137,6 +168,42 @@ final class GUISettingsStoreTests: XCTestCase {
                     notionTargetID: "not-a-notion-id",
                     titlePropertyName: "Name",
                     sourceHashPropertyName: "Source Hash",
+                    inboxURL: temporaryRoot.appendingPathComponent("Inbox")
+                )
+            )
+        )
+    }
+
+    func testSaveRejectsDuplicateAdditionalPropertyNames() throws {
+        try writeConfig(
+            geminiKey: "stored-gemini-key",
+            notionKey: "stored-notion-key",
+            inbox: temporaryRoot.appendingPathComponent("OldInbox").path
+        )
+        let store = GUISettingsStore(
+            configURL: configURL,
+            homeDirectory: temporaryRoot
+        )
+
+        XCTAssertThrowsError(
+            try store.save(
+                GUISettingsUpdate(
+                    geminiAPIKeyReplacement: nil,
+                    notionAPIKeyReplacement: nil,
+                    notionTargetKind: .dataSource,
+                    notionTargetID: "1234567890abcdef1234567890abcdef",
+                    titlePropertyName: "Name",
+                    sourceHashPropertyName: "Source Hash",
+                    additionalProperties: [
+                        NotionAdditionalProperty(
+                            name: "생성 날짜",
+                            valueSource: .createdTime
+                        ),
+                        NotionAdditionalProperty(
+                            name: "생성 날짜",
+                            valueSource: .recordingDate
+                        )
+                    ],
                     inboxURL: temporaryRoot.appendingPathComponent("Inbox")
                 )
             )

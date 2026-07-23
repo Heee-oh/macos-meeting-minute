@@ -1,4 +1,5 @@
 import Foundation
+import MeetingMinutesIPC
 
 struct NotionSchemaConfiguration {
     let apiKey: String
@@ -7,23 +8,57 @@ struct NotionSchemaConfiguration {
     let apiVersion: String
     let titlePropertyName: String
     let sourceHashPropertyName: String
+    let additionalProperties: [NotionAdditionalProperty]
+
+    init(
+        apiKey: String,
+        targetKind: NotionTargetKind,
+        targetID: String,
+        apiVersion: String,
+        titlePropertyName: String,
+        sourceHashPropertyName: String,
+        additionalProperties: [NotionAdditionalProperty] = []
+    ) {
+        self.apiKey = apiKey
+        self.targetKind = targetKind
+        self.targetID = targetID
+        self.apiVersion = apiVersion
+        self.titlePropertyName = titlePropertyName
+        self.sourceHashPropertyName = sourceHashPropertyName
+        self.additionalProperties = additionalProperties
+    }
 }
 
 struct NotionSchemaUpdateResult: Equatable {
     let titlePropertyRenamed: Bool
     let sourceHashPropertyAdded: Bool
+    let additionalPropertiesAdded: Int
+
+    init(
+        titlePropertyRenamed: Bool,
+        sourceHashPropertyAdded: Bool,
+        additionalPropertiesAdded: Int = 0
+    ) {
+        self.titlePropertyRenamed = titlePropertyRenamed
+        self.sourceHashPropertyAdded = sourceHashPropertyAdded
+        self.additionalPropertiesAdded = additionalPropertiesAdded
+    }
 
     var summary: String {
-        switch (titlePropertyRenamed, sourceHashPropertyAdded) {
-        case (false, false):
-            return "Notion 필수 속성이 이미 올바르게 구성되어 있습니다."
-        case (true, false):
-            return "Notion 제목 속성 이름을 변경했습니다."
-        case (false, true):
-            return "Notion 중복 방지 속성을 추가했습니다."
-        case (true, true):
-            return "Notion 제목 속성 이름을 맞추고 중복 방지 속성을 추가했습니다."
+        var changes: [String] = []
+        if titlePropertyRenamed {
+            changes.append("제목 속성 이름을 변경")
         }
+        if sourceHashPropertyAdded {
+            changes.append("중복 방지 속성을 추가")
+        }
+        if additionalPropertiesAdded > 0 {
+            changes.append("추가 속성 \(additionalPropertiesAdded)개를 생성")
+        }
+        guard !changes.isEmpty else {
+            return "Notion 속성이 이미 올바르게 구성되어 있습니다."
+        }
+        return "Notion에서 \(changes.joined(separator: "하고 "))했습니다."
     }
 }
 
@@ -43,6 +78,7 @@ enum NotionSchemaManagerError: LocalizedError {
     case titlePropertyMissing
     case titleNameConflict
     case sourceHashTypeConflict(String)
+    case additionalPropertyTypeConflict(name: String, expectedType: String)
     case networkFailure
     case requestFailed(Int)
 
@@ -66,6 +102,8 @@ enum NotionSchemaManagerError: LocalizedError {
             return "지정한 제목 속성 이름을 다른 속성이 이미 사용하고 있습니다."
         case .sourceHashTypeConflict(let name):
             return "Notion의 '\(name)' 속성이 Rich text 타입이 아닙니다. 데이터 보호를 위해 자동 변환하지 않았습니다."
+        case .additionalPropertyTypeConflict(let name, let expectedType):
+            return "Notion의 '\(name)' 속성이 \(expectedType) 타입이 아닙니다. 데이터 보호를 위해 자동 변환하지 않았습니다."
         case .networkFailure:
             return "Notion에 연결하지 못했습니다. 네트워크 상태를 확인하세요."
         case .requestFailed(let statusCode):
@@ -188,11 +226,29 @@ struct NotionSchemaManager: NotionSchemaManaging {
             shouldAddSourceHash = true
         }
 
+        var additionalPropertiesAdded = 0
+        for property in configuration.additionalProperties {
+            if let existing = dataSource.properties[property.name] {
+                guard existing.type == property.valueSource.notionType else {
+                    throw NotionSchemaManagerError.additionalPropertyTypeConflict(
+                        name: property.name,
+                        expectedType: property.valueSource.notionType
+                    )
+                }
+            } else {
+                properties[property.name] = [
+                    property.valueSource.notionType: [:] as [String: Any]
+                ]
+                additionalPropertiesAdded += 1
+            }
+        }
+
         return PropertyUpdate(
             properties: properties,
             result: NotionSchemaUpdateResult(
                 titlePropertyRenamed: shouldRenameTitle,
-                sourceHashPropertyAdded: shouldAddSourceHash
+                sourceHashPropertyAdded: shouldAddSourceHash,
+                additionalPropertiesAdded: additionalPropertiesAdded
             )
         )
     }
@@ -203,6 +259,11 @@ struct NotionSchemaManager: NotionSchemaManaging {
     ) throws {
         guard dataSource.properties[configuration.titlePropertyName]?.type == "title",
               dataSource.properties[configuration.sourceHashPropertyName]?.type == "rich_text" else {
+            throw NotionSchemaManagerError.invalidResponse
+        }
+        guard configuration.additionalProperties.allSatisfy({
+            dataSource.properties[$0.name]?.type == $0.valueSource.notionType
+        }) else {
             throw NotionSchemaManagerError.invalidResponse
         }
     }

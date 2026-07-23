@@ -1,10 +1,13 @@
 import Foundation
+import MeetingMinutesIPC
 
 protocol NotionService {
     func findPage(contentHash: String) async throws -> NotionPageReference?
     func createPage(
         title: String,
         contentHash: String,
+        sourceFileName: String,
+        sourceModificationDate: Date,
         minutes: MeetingMinutes
     ) async throws -> NotionPageReference
 }
@@ -31,7 +34,8 @@ actor NotionClient: NotionService {
         self.retryPolicy = retryPolicy
         self.pageBuilder = NotionPageBuilder(
             titleProperty: config.titleProperty,
-            sourceHashProperty: config.sourceHashProperty
+            sourceHashProperty: config.sourceHashProperty,
+            additionalProperties: config.additionalProperties
         )
 
         let decoder = JSONDecoder()
@@ -75,6 +79,8 @@ actor NotionClient: NotionService {
     func createPage(
         title: String,
         contentHash: String,
+        sourceFileName: String,
+        sourceModificationDate: Date,
         minutes: MeetingMinutes
     ) async throws -> NotionPageReference {
         let dataSourceID = try await readyDataSourceID()
@@ -82,6 +88,8 @@ actor NotionClient: NotionService {
             dataSourceID: dataSourceID,
             title: title,
             contentHash: contentHash,
+            sourceFileName: sourceFileName,
+            sourceModificationDate: sourceModificationDate,
             minutes: minutes
         )
         let url = try notionURL("/v1/pages")
@@ -171,6 +179,13 @@ actor NotionClient: NotionService {
                 throw ProcessingError.invalidConfiguration(
                     "Notion의 '\(config.sourceHashProperty)' 속성은 Rich text 타입이어야 합니다."
                 )
+            }
+            for property in config.additionalProperties {
+                guard source.properties[property.name]?.type == property.valueSource.notionType else {
+                    throw ProcessingError.invalidConfiguration(
+                        "Notion의 '\(property.name)' 속성은 \(property.valueSource.notionType) 타입이어야 합니다."
+                    )
+                }
             }
         } catch let error as ProcessingError {
             throw error

@@ -103,17 +103,6 @@ struct DashboardView: View {
                     color: .red
                 )
             }
-            if let folderName = model.snapshot?.collectorFolderName {
-                Label("Voice Memos 폴더: \(folderName)", systemImage: "folder.fill")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else if model.snapshot != nil {
-                Label("Voice Memos 전체 녹음 수집", systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
         }
     }
 

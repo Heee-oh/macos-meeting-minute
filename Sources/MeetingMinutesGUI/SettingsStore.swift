@@ -1,4 +1,5 @@
 import Foundation
+import MeetingMinutesIPC
 
 enum NotionTargetKind: String, CaseIterable, Identifiable {
     case dataSource
@@ -21,6 +22,7 @@ struct GUISettingsSnapshot: Equatable {
     let notionTargetID: String
     let titlePropertyName: String
     let sourceHashPropertyName: String
+    let additionalProperties: [NotionAdditionalProperty]
     let inboxURL: URL
 }
 
@@ -31,7 +33,28 @@ struct GUISettingsUpdate {
     let notionTargetID: String
     let titlePropertyName: String
     let sourceHashPropertyName: String
+    let additionalProperties: [NotionAdditionalProperty]
     let inboxURL: URL
+
+    init(
+        geminiAPIKeyReplacement: String?,
+        notionAPIKeyReplacement: String?,
+        notionTargetKind: NotionTargetKind,
+        notionTargetID: String,
+        titlePropertyName: String,
+        sourceHashPropertyName: String,
+        additionalProperties: [NotionAdditionalProperty] = [],
+        inboxURL: URL
+    ) {
+        self.geminiAPIKeyReplacement = geminiAPIKeyReplacement
+        self.notionAPIKeyReplacement = notionAPIKeyReplacement
+        self.notionTargetKind = notionTargetKind
+        self.notionTargetID = notionTargetID
+        self.titlePropertyName = titlePropertyName
+        self.sourceHashPropertyName = sourceHashPropertyName
+        self.additionalProperties = additionalProperties
+        self.inboxURL = inboxURL
+    }
 }
 
 enum GUISettingsError: LocalizedError {
@@ -115,8 +138,18 @@ struct GUISettingsStore {
             title: update.titlePropertyName,
             sourceHash: update.sourceHashPropertyName
         )
+        let additionalProperties = try validatedAdditionalProperties(
+            update.additionalProperties,
+            reservedNames: [propertyNames.title, propertyNames.sourceHash]
+        )
         notion["titleProperty"] = propertyNames.title
         notion["sourceHashProperty"] = propertyNames.sourceHash
+        notion["additionalProperties"] = additionalProperties.map {
+            [
+                "name": $0.name,
+                "valueSource": $0.valueSource.rawValue
+            ]
+        }
 
         let inboxURL = try validatedInboxURL(update.inboxURL)
         try prepareInbox(at: inboxURL)
@@ -149,6 +182,10 @@ struct GUISettingsStore {
             title: update.titlePropertyName,
             sourceHash: update.sourceHashPropertyName
         )
+        let additionalProperties = try validatedAdditionalProperties(
+            update.additionalProperties,
+            reservedNames: [propertyNames.title, propertyNames.sourceHash]
+        )
         _ = try validatedInboxURL(update.inboxURL)
         return NotionSchemaConfiguration(
             apiKey: apiKey ?? "",
@@ -156,7 +193,8 @@ struct GUISettingsStore {
             targetID: try validatedNotionIdentifier(update.notionTargetID),
             apiVersion: nonEmpty(notion["apiVersion"] as? String) ?? "2026-03-11",
             titlePropertyName: propertyNames.title,
-            sourceHashPropertyName: propertyNames.sourceHash
+            sourceHashPropertyName: propertyNames.sourceHash,
+            additionalProperties: additionalProperties
         )
     }
 
@@ -194,6 +232,9 @@ struct GUISettingsStore {
         let titlePropertyName = nonEmpty(notion["titleProperty"] as? String) ?? "Name"
         let sourceHashPropertyName = nonEmpty(notion["sourceHashProperty"] as? String)
             ?? "Source Hash"
+        let additionalProperties = decodedAdditionalProperties(
+            notion["additionalProperties"]
+        )
         let inboxPath = nonEmpty(paths["inbox"] as? String)
             ?? homeDirectory.appendingPathComponent("Documents/MeetingRecordings").path
         let inboxURL = URL(
@@ -208,6 +249,7 @@ struct GUISettingsStore {
             notionTargetID: targetID,
             titlePropertyName: titlePropertyName,
             sourceHashPropertyName: sourceHashPropertyName,
+            additionalProperties: additionalProperties,
             inboxURL: inboxURL
         )
     }
@@ -227,6 +269,7 @@ struct GUISettingsStore {
                 "databaseID": NSNull(),
                 "titleProperty": "Name",
                 "sourceHashProperty": "Source Hash",
+                "additionalProperties": [],
                 "apiVersion": "2026-03-11",
                 "requestTimeoutSeconds": 60
             ],
@@ -284,6 +327,36 @@ struct GUISettingsStore {
             throw GUISettingsError.invalidNotionPropertyName
         }
         return (title, sourceHash)
+    }
+
+    private func validatedAdditionalProperties(
+        _ properties: [NotionAdditionalProperty],
+        reservedNames: Set<String>
+    ) throws -> [NotionAdditionalProperty] {
+        guard properties.count <= 20 else {
+            throw GUISettingsError.invalidNotionPropertyName
+        }
+        var names = reservedNames
+        return try properties.map { property in
+            guard let name = nonEmpty(property.name),
+                  name.count <= 100,
+                  names.insert(name).inserted else {
+                throw GUISettingsError.invalidNotionPropertyName
+            }
+            return NotionAdditionalProperty(name: name, valueSource: property.valueSource)
+        }
+    }
+
+    private func decodedAdditionalProperties(_ value: Any?) -> [NotionAdditionalProperty] {
+        guard let rows = value as? [[String: Any]] else { return [] }
+        return rows.compactMap { row in
+            guard let name = nonEmpty(row["name"] as? String),
+                  let rawValue = row["valueSource"] as? String,
+                  let valueSource = NotionPropertyValueSource(rawValue: rawValue) else {
+                return nil
+            }
+            return NotionAdditionalProperty(name: name, valueSource: valueSource)
+        }
     }
 
     private func validatedInboxURL(_ value: URL) throws -> URL {

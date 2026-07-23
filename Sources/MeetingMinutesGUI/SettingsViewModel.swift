@@ -1,6 +1,23 @@
 import AppKit
 import Combine
 import Foundation
+import MeetingMinutesIPC
+
+struct NotionAdditionalPropertyDraft: Identifiable, Equatable {
+    let id: UUID
+    var name: String
+    var valueSource: NotionPropertyValueSource
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        valueSource: NotionPropertyValueSource
+    ) {
+        self.id = id
+        self.name = name
+        self.valueSource = valueSource
+    }
+}
 
 @MainActor
 final class SettingsViewModel: ObservableObject {
@@ -17,6 +34,7 @@ final class SettingsViewModel: ObservableObject {
     @Published var notionTargetID = ""
     @Published var titlePropertyName = "Name"
     @Published var sourceHashPropertyName = "Source Hash"
+    @Published var additionalProperties: [NotionAdditionalPropertyDraft] = []
     @Published var inboxPath = ""
 
     let configURL: URL
@@ -83,6 +101,12 @@ final class SettingsViewModel: ObservableObject {
                 notionTargetID: notionTargetID,
                 titlePropertyName: titlePropertyName,
                 sourceHashPropertyName: sourceHashPropertyName,
+                additionalProperties: additionalProperties.map {
+                    NotionAdditionalProperty(
+                        name: $0.name,
+                        valueSource: $0.valueSource
+                    )
+                },
                 inboxURL: newInbox
             )
             let schemaConfiguration = try store.notionSchemaConfiguration(for: update)
@@ -112,6 +136,32 @@ final class SettingsViewModel: ObservableObject {
         NSWorkspace.shared.activateFileViewerSelecting([configURL])
     }
 
+    func addNotionProperty() {
+        guard additionalProperties.count < 20 else { return }
+        let usedSources = Set(additionalProperties.map(\.valueSource))
+        let valueSource = NotionPropertyValueSource.allCases.first {
+            !usedSources.contains($0)
+        } ?? .createdTime
+        let baseName = valueSource.defaultPropertyName
+        var name = baseName
+        var suffix = 2
+        let usedNames = Set(additionalProperties.map(\.name))
+            .union([titlePropertyName, sourceHashPropertyName])
+        while usedNames.contains(name) {
+            name = "\(baseName) \(suffix)"
+            suffix += 1
+        }
+        additionalProperties.append(
+            NotionAdditionalPropertyDraft(name: name, valueSource: valueSource)
+        )
+        clearMessages()
+    }
+
+    func removeNotionProperty(id: UUID) {
+        additionalProperties.removeAll { $0.id == id }
+        clearMessages()
+    }
+
     private func apply(_ snapshot: GUISettingsSnapshot) {
         hasStoredGeminiAPIKey = snapshot.hasGeminiAPIKey
         hasStoredNotionAPIKey = snapshot.hasNotionAPIKey
@@ -119,6 +169,9 @@ final class SettingsViewModel: ObservableObject {
         notionTargetID = snapshot.notionTargetID
         titlePropertyName = snapshot.titlePropertyName
         sourceHashPropertyName = snapshot.sourceHashPropertyName
+        additionalProperties = snapshot.additionalProperties.map {
+            NotionAdditionalPropertyDraft(name: $0.name, valueSource: $0.valueSource)
+        }
         inboxPath = snapshot.inboxURL.path
         originalInboxURL = snapshot.inboxURL
     }
@@ -131,5 +184,29 @@ final class SettingsViewModel: ObservableObject {
 
     private func safeMessage(_ error: Error) -> String {
         (error as? LocalizedError)?.errorDescription ?? "설정을 처리하지 못했습니다."
+    }
+}
+
+extension NotionPropertyValueSource {
+    var title: String {
+        switch self {
+        case .createdTime:
+            return "생성 날짜 (Notion 자동)"
+        case .recordingDate:
+            return "회의 날짜 (녹음 수정 시각)"
+        case .sourceFileName:
+            return "원본 파일명"
+        }
+    }
+
+    var defaultPropertyName: String {
+        switch self {
+        case .createdTime:
+            return "생성 날짜"
+        case .recordingDate:
+            return "회의 날짜"
+        case .sourceFileName:
+            return "원본 파일명"
+        }
     }
 }

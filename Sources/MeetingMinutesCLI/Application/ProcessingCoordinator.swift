@@ -325,6 +325,8 @@ final class ProcessingCoordinator {
             let page = try await notion.createPage(
                 title: notionTitle(minutes: minutes, date: job.sourceModificationDate),
                 contentHash: job.contentHash,
+                sourceFileName: job.originalName,
+                sourceModificationDate: job.sourceModificationDate,
                 minutes: minutes
             )
             job.notionPageID = page.id

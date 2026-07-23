@@ -1,4 +1,5 @@
 import Foundation
+import MeetingMinutesIPC
 
 struct ConfigLoader {
     private let environment: [String: String]
@@ -122,6 +123,13 @@ struct ConfigLoader {
         let stabilityInterval = fileConfig.processing?.stabilityIntervalSeconds ?? 2
         let stabilityTimeout = fileConfig.processing?.stabilityTimeoutSeconds ?? 1_800
         let retryBaseDelay = fileConfig.processing?.retryBaseDelaySeconds ?? 1
+        let titleProperty = nonEmpty(fileConfig.notion?.titleProperty) ?? "Name"
+        let sourceHashProperty = nonEmpty(fileConfig.notion?.sourceHashProperty)
+            ?? "Source Hash"
+        let additionalProperties = try validatedAdditionalProperties(
+            fileConfig.notion?.additionalProperties ?? [],
+            reservedNames: [titleProperty, sourceHashProperty]
+        )
         guard stabilitySampleCount >= 2 else {
             throw ProcessingError.invalidConfiguration("stabilitySampleCount는 2 이상이어야 합니다.")
         }
@@ -150,9 +158,9 @@ struct ConfigLoader {
                 apiKey: notionKey ?? "",
                 dataSourceID: dataSourceID,
                 databaseID: databaseID,
-                titleProperty: nonEmpty(fileConfig.notion?.titleProperty) ?? "Name",
-                sourceHashProperty: nonEmpty(fileConfig.notion?.sourceHashProperty)
-                    ?? "Source Hash",
+                titleProperty: titleProperty,
+                sourceHashProperty: sourceHashProperty,
+                additionalProperties: additionalProperties,
                 apiVersion: nonEmpty(fileConfig.notion?.apiVersion) ?? "2026-03-11",
                 requestTimeoutSeconds: notionRequestTimeout
             ),
@@ -231,5 +239,28 @@ struct ConfigLoader {
             return nil
         }
         return value
+    }
+
+    private func validatedAdditionalProperties(
+        _ properties: [NotionAdditionalProperty],
+        reservedNames: Set<String>
+    ) throws -> [NotionAdditionalProperty] {
+        guard properties.count <= 20 else {
+            throw ProcessingError.invalidConfiguration(
+                "Notion 추가 속성은 최대 20개까지 설정할 수 있습니다."
+            )
+        }
+
+        var names = reservedNames
+        return try properties.map { property in
+            guard let name = nonEmpty(property.name),
+                  name.count <= 100,
+                  names.insert(name).inserted else {
+                throw ProcessingError.invalidConfiguration(
+                    "Notion 속성 이름은 서로 다른 1~100자여야 합니다."
+                )
+            }
+            return NotionAdditionalProperty(name: name, valueSource: property.valueSource)
+        }
     }
 }

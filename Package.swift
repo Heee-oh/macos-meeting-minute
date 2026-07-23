@@ -32,7 +32,12 @@ let package = Package(
         ),
         .testTarget(
             name: "MeetingMinutesCLITests",
-            dependencies: ["MeetingMinutesCLI", "MeetingMinutesIPC", "CSQLite"]
+            dependencies: [
+                "MeetingMinutesCLI",
+                "MeetingMinutesGUI",
+                "MeetingMinutesIPC",
+                "CSQLite"
+            ]
         )
     ]
 )

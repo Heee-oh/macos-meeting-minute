@@ -54,4 +54,50 @@ final class MeetingMinutesTests: XCTestCase {
         XCTAssertNil(output.skipReason)
         XCTAssertNoThrow(try output.validate())
     }
+
+    func testWorkResultCapsGeneratedCollectionsAtOneHundredItems() throws {
+        let strings = (0..<120).map { "항목 \($0)" }
+        let actionItems = (0..<120).map {
+            ActionItem(assignee: "담당자 \($0)", task: "작업 \($0)", deadline: nil)
+        }
+        let deadlines = (0..<120).map {
+            Deadline(
+                subject: "일정 \($0)",
+                owner: nil,
+                normalizedDate: nil,
+                originalExpression: "추후"
+            )
+        }
+        let input = MeetingMinutes(
+            shouldCreateMinutes: true,
+            classification: .workMeeting,
+            workCategories: [.development],
+            skipReason: nil,
+            summary: "업무 회의",
+            keyDiscussionPoints: strings,
+            decisions: strings,
+            actionItems: actionItems,
+            deadlines: deadlines,
+            unresolvedIssues: strings,
+            followUpItems: strings
+        )
+
+        let output = input.privacySanitized()
+
+        XCTAssertEqual(output.keyDiscussionPoints.count, 100)
+        XCTAssertEqual(output.decisions.count, 100)
+        XCTAssertEqual(output.actionItems.count, 100)
+        XCTAssertEqual(output.deadlines.count, 100)
+        XCTAssertEqual(output.unresolvedIssues.count, 100)
+        XCTAssertEqual(output.followUpItems.count, 100)
+        XCTAssertEqual(output.keyDiscussionPoints.last, "항목 99")
+    }
+
+    func testGeminiSchemaOmitsUnsupportedMaxItemsConstraints() throws {
+        let data = try JSONEncoder().encode(GeminiClient.minutesSchema)
+        let json = try XCTUnwrap(String(data: data, encoding: .utf8))
+
+        XCTAssertFalse(json.contains("\"maxItems\""))
+        XCTAssertTrue(json.contains("\"additionalProperties\""))
+    }
 }

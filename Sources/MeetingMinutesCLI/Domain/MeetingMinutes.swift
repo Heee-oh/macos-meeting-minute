@@ -30,6 +30,8 @@ struct ActionItem: Codable, Equatable {
 }
 
 struct MeetingMinutes: Codable, Equatable {
+    private static let maximumGeneratedItems = 100
+
     let shouldCreateMinutes: Bool
     let classification: MeetingClassification
     let workCategories: [WorkCategory]
@@ -71,17 +73,21 @@ struct MeetingMinutes: Codable, Equatable {
             workCategories: Array(Set(workCategories)).sorted { $0.rawValue < $1.rawValue },
             skipReason: nil,
             summary: summary.trimmingCharacters(in: .whitespacesAndNewlines),
-            keyDiscussionPoints: keyDiscussionPoints.nonEmptyTrimmed,
-            decisions: decisions.nonEmptyTrimmed,
-            actionItems: actionItems.filter {
+            keyDiscussionPoints: Array(
+                keyDiscussionPoints.nonEmptyTrimmed.prefix(Self.maximumGeneratedItems)
+            ),
+            decisions: Array(decisions.nonEmptyTrimmed.prefix(Self.maximumGeneratedItems)),
+            actionItems: Array(actionItems.filter {
                 !$0.assignee.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
                 !$0.task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            },
-            deadlines: deadlines.filter {
+            }.prefix(Self.maximumGeneratedItems)),
+            deadlines: Array(deadlines.filter {
                 !$0.subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            },
-            unresolvedIssues: unresolvedIssues.nonEmptyTrimmed,
-            followUpItems: followUpItems.nonEmptyTrimmed
+            }.prefix(Self.maximumGeneratedItems)),
+            unresolvedIssues: Array(
+                unresolvedIssues.nonEmptyTrimmed.prefix(Self.maximumGeneratedItems)
+            ),
+            followUpItems: Array(followUpItems.nonEmptyTrimmed.prefix(Self.maximumGeneratedItems))
         )
     }
 

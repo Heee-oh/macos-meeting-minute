@@ -1,8 +1,11 @@
 # 다른 Mac 작업 인수인계
 
-이 문서는 다른 Mac에서 개발과 실제 회의 녹음 자동화를 이어가기 위한 체크리스트입니다. 먼저 전체 설명은 [README.md](README.md)를 읽으세요.
+이 문서는 공개 저장소를 다른 Mac에서 빌드·설치하거나 개발을 이어가기 위한
+체크리스트입니다. 먼저 전체 설명은 [README.md](README.md)를 읽으세요. 개별 Mac의
+녹음 이름·처리 건수·Notion ID·로그 같은 운영 정보는 이 파일에 기록하지 않습니다.
+로컬 메모가 필요하면 Git에서 제외되는 `HANDOFF.local.md`를 사용하세요.
 
-## 현재 상태
+## 구현 상태
 
 - Swift CLI와 SwiftUI GUI 구현 완료
 - `launchd` 60초 단발 수집 구현 완료
@@ -12,15 +15,20 @@
 - Gemini 결과 저장 후 Notion만 재시도하는 복구 흐름 구현
 - 진행·완료·실패·과거 이력 GUI 구현
 - 릴리스 빌드 성공
-- `swift test`: 28개 테스트 통과
-- 현재 Mac에서는 Full Disk Access가 없어 실제 Voice Memos DB 스키마 검증만 미완료
-- LaunchAgent, GUI, Folder Action은 아직 사용자 환경에 설치하지 않음
+- `swift test`: 40개 테스트 통과
+- macOS 26.5.2의 Voice Memos 14 실제 DB 스키마와 `회의록` 폴더 필터 검증 완료
+- `ZFOLDER.ZENCRYPTEDNAME`과 `ZCLOUDRECORDING.ZFOLDER` 형식의 읽기 전용 프로필 및 fixture 테스트 추가
+- Gemini 3.6 Interactions가 거부하는 응답 스키마의 `maxItems`를 제거하고, 생성 결과 배열은 로컬에서 100개로 제한
+- GUI에서 Gemini 키, Notion 토큰·대상 ID, 수동 녹음 폴더를 편집하는 설정 시트 구현
+- 설정 GUI는 기존 키를 다시 로드하지 않고 저장 여부만 표시하며, 기존 JSON 보존·권한 `600` 저장·하위 폴더 생성·Folder Action 재연결을 수행
+- 설정 GUI에서 Notion Title·중복 방지 Rich text 속성 이름을 지정하고, 저장 시 Title 이름 변경과 누락된 Rich text 속성 추가를 API로 적용
+- 같은 이름의 기존 속성 타입이 다르면 데이터 보호를 위해 자동 변환하지 않고 저장을 중단하며, 공개 config 템플릿 검증을 포함한 전체 40개 테스트 통과
 
 ## 1. 저장소 가져오기
 
 ```sh
-git clone git@github.com:<사용자명>/macos-meeting-minutes.git
-cd macos-meeting-minutes
+git clone https://github.com/Heee-oh/macos-meeting-minute.git
+cd macos-meeting-minute
 ```
 
 `.build`는 Git에 포함하지 않습니다. 다른 Mac에서 새로 빌드합니다.
@@ -51,12 +59,12 @@ swift build -c release
 실제 API 키는 Git에 커밋하지 않습니다.
 
 ```sh
-mkdir -p "$HOME/Library/Application Support/MeetingMinutes"
-cp Configuration/config.example.json \
-  "$HOME/Library/Application Support/MeetingMinutes/config.json"
-chmod 600 "$HOME/Library/Application Support/MeetingMinutes/config.json"
-open -a TextEdit "$HOME/Library/Application Support/MeetingMinutes/config.json"
+Scripts/init-config.sh
 ```
+
+이 명령은 `Configuration/config.example.json`을 저장소 밖의 기본 설정 경로로 복사하고
+권한을 `600`으로 제한합니다. 기존 설정은 덮어쓰지 않습니다. 실제 값은 설치한 GUI의
+`설정` 화면에서 입력하거나 로컬 파일을 직접 편집합니다.
 
 다음 값을 실제 값으로 변경합니다.
 
@@ -67,6 +75,15 @@ open -a TextEdit "$HOME/Library/Application Support/MeetingMinutes/config.json"
 - `collector.voiceMemosFolderName`은 `회의록`으로 유지
 
 키나 토큰을 Codex 대화에 붙여 넣지 않습니다.
+
+`notion.dataSourceID`에는 일반 페이지 ID가 아니라 데이터 소스 ID를 넣어야 합니다.
+데이터베이스 ID만 알고 있고 데이터 소스가 하나라면 `dataSourceID` 대신
+`databaseID`를 설정하면 실행 시 자동으로 해석합니다. 일반 페이지를 보관 위치로
+사용하려면 먼저 그 페이지 아래에 데이터베이스를 만듭니다. 속성은 직접 추가하거나,
+GUI 설정에서 이름을 지정하고 `저장 및 적용`을 눌러 다음 필수 구성을 맞출 수 있습니다.
+
+- 설정의 `titleProperty`와 같은 이름의 Title 속성
+- 설정의 `sourceHashProperty`와 같은 이름의 Rich text 속성
 
 ## 5. inbox와 프로그램 설치
 
@@ -101,7 +118,24 @@ launchctl kickstart -k \
 
 이 권한 허용은 macOS 보안 UI에서 사용자가 직접 해야 합니다. 이후 진단과 코드 수정은 Codex가 수행합니다.
 
-## 7. 현재 Mac용 Voice Memos 폴더 검증
+CLI를 다시 빌드해 설치 파일을 교체하면 기존 Full Disk Access의 코드 서명 승인이
+무효화될 수 있습니다. 설치 후 저장소 권한 오류가 다시 발생하면 기존 항목을 제거하고
+같은 경로의 새 `meeting-minutes` 파일을 다시 추가·활성화합니다.
+
+Voice Memos 저장소를 읽지 않고 사용자가 접근 가능한 inbox에 파일을 직접 넣는 수동
+모드를 선택하면 Full Disk Access 없이 Folder Action만 사용할 수 있습니다. 이때 자동
+수집기를 다음처럼 비활성화합니다.
+
+```sh
+launchctl disable "gui/$UID/com.local.meeting-minutes.voice-memo-collector"
+launchctl bootout "gui/$UID" \
+  "$HOME/Library/LaunchAgents/com.local.meeting-minutes.voice-memo-collector.plist"
+```
+
+`Scripts/install-launch-agent.sh`로 CLI를 갱신하면 수집기가 다시 활성화되므로 수동
+모드를 유지할 때는 설치 직후 위 두 명령을 다시 실행합니다.
+
+## 7. Voice Memos 폴더 검증
 
 첫 번째 성공한 수집은 기존 녹음의 기준선만 만듭니다. 다음 명령을 두 번 실행하면 두 번째 실행에서 폴더 메타데이터 형식까지 확인할 수 있습니다.
 
@@ -130,6 +164,17 @@ CONFIG="$HOME/Library/Application Support/MeetingMinutes/config.json"
 
 스키마가 다를 때는 전체 녹음 수집으로 우회하지 말고 읽기 전용 프로필을 추가한 뒤 fixture 테스트를 작성합니다.
 
+2026-07-23에 검증한 macOS 26.5.2의 현재 형식은 다음과 같습니다.
+
+- DB: `Recordings/CloudRecordings.db`
+- 폴더: `ZFOLDER.ZENCRYPTEDNAME`, 기본 키 `ZFOLDER.Z_PK`
+- 녹음 연결: `ZCLOUDRECORDING.ZFOLDER`
+- 파일 매칭: `ZCLOUDRECORDING.ZPATH` 우선, 구형 형식은 `ZUNIQUEID` fallback
+
+Apple의 `VoiceMemos14.mom`에서 `encryptedName`은 로컬 `NSString`이고 값 변환기는
+없으며 CloudKit 암호화 속성으로 표시됩니다. 따라서 로컬 DB에서는 바인딩된 문자열로
+읽기 전용 비교합니다.
+
 ## 8. Folder Action 연결
 
 ```sh
@@ -140,6 +185,17 @@ osacompile \
 ```
 
 `Folder Actions Setup`을 열어 설정의 `paths.inbox` 폴더에 `meeting-minutes.scpt`를 연결합니다. AppleScript는 기본 설치된 CLI와 `config.json` 경로를 자동으로 사용합니다.
+
+내보낸 녹음 파일을 설정한 inbox 바로 아래에 넣으면 Folder Action이 처리합니다.
+`.incoming`은 내부 복사 경로이므로 직접 넣지 않습니다.
+
+설치된 GUI의 도구막대 `설정` 버튼에서 API 키, Notion 대상, 수동 녹음 폴더를 변경할
+수 있습니다. 기존 키는 입력칸에 표시하지 않으며 빈 칸으로 저장하면 유지됩니다. 폴더
+변경 저장 시 새 폴더의 하위 폴더를 만들고 Folder Action을 재연결합니다. 최초 저장 시
+`System Events` 자동화 권한을 허용해야 하며, 거부하면 수동 연결 안내가 표시됩니다.
+같은 화면에서 Title과 중복 방지 Rich text 속성 이름을 지정할 수 있습니다. 저장할 때
+기존 Title 이름을 맞추고 Rich text 속성이 없으면 추가하지만, 같은 이름의 다른 타입
+속성은 데이터 보호를 위해 변환하거나 삭제하지 않습니다.
 
 ## 9. 실제 동작 확인
 
@@ -168,7 +224,6 @@ tail -n 100 "$HOME/Library/Logs/MeetingMinutes/collector-launchd.log"
 
 ```text
 HANDOFF.md와 README.md를 읽고 이어서 진행해줘.
-먼저 swift test를 실행하고, Full Disk Access가 허용된 Voice Memos 저장소에서
-지정 폴더 필터를 검증해. 스키마가 다르면 schema-only 결과를 사용해 읽기 전용
-어댑터와 테스트만 최소 수정하고, 전체 녹음으로 fallback하지 마.
+먼저 git status와 swift test를 확인하고, 공개 저장소에는 API 키, 녹음 이름·내용,
+Notion ID, 로그와 로컬 작업 상태를 출력하거나 추가하지 마.
 ```

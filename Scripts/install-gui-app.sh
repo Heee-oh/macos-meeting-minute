@@ -42,6 +42,9 @@ trap cleanup EXIT
 /usr/bin/plutil -insert CFBundleShortVersionString -string "1.0.0" "$temporary_plist"
 /usr/bin/plutil -insert CFBundleVersion -string "1" "$temporary_plist"
 /usr/bin/plutil -insert LSMinimumSystemVersion -string "13.0" "$temporary_plist"
+/usr/bin/plutil -insert NSAppleEventsUsageDescription -string \
+  "선택한 녹음 폴더에 회의록 Folder Action을 연결하기 위해 사용합니다." \
+  "$temporary_plist"
 /usr/bin/plutil -insert NSHighResolutionCapable -bool true "$temporary_plist"
 /usr/bin/plutil -lint "$temporary_plist"
 

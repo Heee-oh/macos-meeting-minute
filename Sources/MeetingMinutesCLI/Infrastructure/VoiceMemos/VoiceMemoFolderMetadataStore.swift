@@ -122,11 +122,27 @@ private struct VoiceMemoFolderSchemaProfile {
         ),
         let folderName = Self.preferredColumn(
             in: folder,
-            names: ["ZNAME", "ZCUSTOMLABEL", "ZTITLE", "NAME", "TITLE"]
+            names: [
+                "ZNAME",
+                "ZCUSTOMLABEL",
+                "ZTITLE",
+                "ZENCRYPTEDNAME",
+                "NAME",
+                "TITLE"
+            ]
         ),
         let recordingIdentifier = Self.preferredColumn(
             in: recording,
-            names: ["ZUNIQUEID", "ZUUID", "ZIDENTIFIER", "UNIQUEID", "UUID", "IDENTIFIER"]
+            names: [
+                "ZPATH",
+                "ZUNIQUEID",
+                "ZUUID",
+                "ZIDENTIFIER",
+                "PATH",
+                "UNIQUEID",
+                "UUID",
+                "IDENTIFIER"
+            ]
         ) else {
             return nil
         }

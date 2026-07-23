@@ -1,5 +1,75 @@
-.build/
-.swiftpm/
+# SwiftPM / Xcode build products
+/.build/
+/.swiftpm/
+/DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# macOS / editor metadata
 .DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Local secrets and machine-specific settings
 config.json
+config.local.json
+*.local.json
+.env
+.env.*
+!.env.example
+/Configuration/*.private.json
+/Configuration/*.secret.json
+/HANDOFF.local.md
+/LOCAL_STATUS.md
+
+# Meeting recordings, exports, and transcripts
+/MeetingRecordings/
+/Recordings/
+*.[mM]4[aA]
+*.[mM][pP]3
+*.[wW][aA][vV]
+*.[aA][aA][cC]
+*.[cC][aA][fF]
+*.[aA][iI][fF]
+*.[aA][iI][fF][fF]
+*.[fF][lL][aA][cC]
+*.[oO][gG][gG]
+*.[oO][pP][uU][sS]
+*.[mM][pP]4
+*.[mM][oO][vV]
+*.[sS][rR][tT]
+*.[vV][tT][tT]
+
+# Voice Memos databases and SQLite sidecars
+*.[dD][bB]
+*.[dD][bB]-[wW][aA][lL]
+*.[dD][bB]-[sS][hH][mM]
+*.[sS][qQ][lL][iI][tT][eE]
+*.[sS][qQ][lL][iI][tT][eE]3
+*.[sS][qQ][lL][iI][tT][eE]-[wW][aA][lL]
+*.[sS][qQ][lL][iI][tT][eE]-[sS][hH][mM]
+
+# Meeting Minutes runtime state if a local path points into this repository
+/.meeting-minutes/
+/.incoming/
+/.processing/
+/completed/
+/failed/
+/collector/
+/jobs/
+/logs/
+/state.json
+**/collector/state.json
+job.json
+minutes.json
+collector.lock
+/voice-memos-schema.json
+*.partial
+*.receipt
 *.log
+
+# Locally assembled distribution artifacts
+*.app/
+*.dmg
+*.pkg

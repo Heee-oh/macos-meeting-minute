@@ -4,6 +4,7 @@ import SwiftUI
 
 struct DashboardView: View {
     @StateObject private var model = DashboardViewModel()
+    @State private var isShowingSettings = false
 
     var body: some View {
         NavigationSplitView {
@@ -29,15 +30,18 @@ struct DashboardView: View {
                 .disabled(model.isRunningAction)
 
                 Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([
-                        model.client.locations.configURL
-                    ])
+                    isShowingSettings = true
                 } label: {
-                    Label("설정 파일", systemImage: "gearshape")
+                    Label("설정", systemImage: "gearshape")
                 }
             }
         }
         .task { await model.poll() }
+        .sheet(isPresented: $isShowingSettings) {
+            SettingsView(configURL: model.client.locations.configURL) {
+                Task { await model.refresh() }
+            }
+        }
     }
 
     private var sidebar: some View {

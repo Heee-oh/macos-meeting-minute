@@ -3,6 +3,35 @@ import XCTest
 @testable import MeetingMinutesCLI
 
 final class ConfigLoaderTests: XCTestCase {
+    func testPublicConfigTemplateUsesPlaceholdersAndValidJSON() throws {
+        let repositoryRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let templateURL = repositoryRoot
+            .appendingPathComponent("Configuration", isDirectory: true)
+            .appendingPathComponent("config.example.json")
+        let data = try Data(contentsOf: templateURL)
+        let document = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: data) as? [String: Any]
+        )
+        let gemini = try XCTUnwrap(document["gemini"] as? [String: Any])
+        let notion = try XCTUnwrap(document["notion"] as? [String: Any])
+
+        XCTAssertEqual(
+            gemini["apiKey"] as? String,
+            "replace-with-gemini-api-key"
+        )
+        XCTAssertEqual(
+            notion["apiKey"] as? String,
+            "replace-with-notion-api-key"
+        )
+        XCTAssertEqual(
+            notion["dataSourceID"] as? String,
+            "replace-with-notion-data-source-id"
+        )
+    }
+
     func testCollectorFolderAndDefaultMetadataRootAreLoaded() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

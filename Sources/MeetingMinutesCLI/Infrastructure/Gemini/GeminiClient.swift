@@ -224,7 +224,7 @@ struct GeminiClient: GeminiService {
         return url
     }
 
-    private static let minutesSchema: JSONValue = {
+    static let minutesSchema: JSONValue = {
         let nullableString: JSONValue = .object([
             "type": .array([.string("string"), .string("null")])
         ])
@@ -252,8 +252,7 @@ struct GeminiClient: GeminiService {
         ])
         let stringArray: JSONValue = .object([
             "type": .string("array"),
-            "items": .object(["type": .string("string")]),
-            "maxItems": .number(100)
+            "items": .object(["type": .string("string")])
         ])
 
         return .object([
@@ -270,8 +269,7 @@ struct GeminiClient: GeminiService {
                     "items": .object([
                         "type": .string("string"),
                         "enum": .array(WorkCategory.allCases.map { .string($0.rawValue) })
-                    ]),
-                    "maxItems": .number(Double(WorkCategory.allCases.count))
+                    ])
                 ]),
                 "skipReason": nullableString,
                 "summary": .object(["type": .string("string")]),
@@ -279,7 +277,6 @@ struct GeminiClient: GeminiService {
                 "decisions": stringArray,
                 "actionItems": .object([
                     "type": .string("array"),
-                    "maxItems": .number(100),
                     "items": .object([
                         "type": .string("object"),
                         "additionalProperties": .bool(false),
@@ -295,7 +292,6 @@ struct GeminiClient: GeminiService {
                 ]),
                 "deadlines": .object([
                     "type": .string("array"),
-                    "maxItems": .number(100),
                     "items": deadline
                 ]),
                 "unresolvedIssues": stringArray,

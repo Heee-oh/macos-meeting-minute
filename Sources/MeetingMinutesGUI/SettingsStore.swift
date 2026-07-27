@@ -259,6 +259,7 @@ struct GUISettingsStore {
             "gemini": [
                 "apiKey": "",
                 "model": "gemini-3.6-flash",
+                "fallbackModels": ["gemini-3.5-flash", "gemini-3.5-flash-lite"],
                 "promptPath": NSNull(),
                 "requestTimeoutSeconds": 600,
                 "fileProcessingTimeoutSeconds": 300

@@ -130,6 +130,15 @@ struct ConfigLoader {
             fileConfig.notion?.additionalProperties ?? [],
             reservedNames: [titleProperty, sourceHashProperty]
         )
+        let primaryModel = nonEmpty(environment["GEMINI_MODEL"] ?? fileConfig.gemini?.model)
+            ?? "gemini-3.6-flash"
+        let fallbackModels = try validatedFallbackModels(
+            environment["GEMINI_FALLBACK_MODELS"].map {
+                $0.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+            } ?? fileConfig.gemini?.fallbackModels
+                ?? ["gemini-3.5-flash", "gemini-3.5-flash-lite"],
+            primaryModel: primaryModel
+        )
         guard stabilitySampleCount >= 2 else {
             throw ProcessingError.invalidConfiguration("stabilitySampleCount는 2 이상이어야 합니다.")
         }
@@ -148,8 +157,8 @@ struct ConfigLoader {
         return AppConfig(
             gemini: .init(
                 apiKey: apiKey ?? "",
-                model: nonEmpty(environment["GEMINI_MODEL"] ?? fileConfig.gemini?.model)
-                    ?? "gemini-3.6-flash",
+                model: primaryModel,
+                fallbackModels: fallbackModels,
                 promptURL: promptURL,
                 requestTimeoutSeconds: geminiRequestTimeout,
                 fileProcessingTimeoutSeconds: geminiProcessingTimeout
@@ -239,6 +248,30 @@ struct ConfigLoader {
             return nil
         }
         return value
+    }
+
+    private func validatedFallbackModels(
+        _ values: [String],
+        primaryModel: String
+    ) throws -> [String] {
+        guard values.count <= 5 else {
+            throw ProcessingError.invalidConfiguration(
+                "Gemini 대체 모델은 최대 5개까지 설정할 수 있습니다."
+            )
+        }
+
+        var seen = Set([primaryModel])
+        return try values.compactMap { value in
+            guard let model = nonEmpty(value), model.count <= 100 else {
+                if value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    return nil
+                }
+                throw ProcessingError.invalidConfiguration(
+                    "Gemini 모델 이름은 100자 이하여야 합니다."
+                )
+            }
+            return seen.insert(model).inserted ? model : nil
+        }
     }
 
     private func validatedAdditionalProperties(

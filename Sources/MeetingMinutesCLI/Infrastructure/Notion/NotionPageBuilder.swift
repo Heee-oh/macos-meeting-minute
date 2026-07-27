@@ -33,6 +33,7 @@ struct NotionPageBuilder {
 
         var blocks: [JSONValue] = []
         appendSection("전체 요약", lines: [minutes.summary], to: &blocks)
+        appendTopicDiscussions(minutes.topicDiscussions, to: &blocks)
         appendSection("핵심 논의 사항", lines: minutes.keyDiscussionPoints, to: &blocks)
         appendSection("결정 사항", lines: minutes.decisions, to: &blocks)
         appendSection(
@@ -85,6 +86,57 @@ struct NotionPageBuilder {
             )
         }
         return data
+    }
+
+    private func appendTopicDiscussions(
+        _ discussions: [TopicDiscussion],
+        to blocks: inout [JSONValue]
+    ) {
+        blocks.append(block(type: "heading_2", text: "주제별 상세 논의"))
+        guard !discussions.isEmpty else {
+            blocks.append(block(type: "paragraph", text: "없음"))
+            return
+        }
+
+        for discussion in discussions {
+            let timeRange = discussion.timeRange.map { " [\($0)]" } ?? ""
+            blocks.append(
+                block(
+                    type: "heading_3",
+                    text: String("\(discussion.topic)\(timeRange)".prefix(1_800))
+                )
+            )
+
+            var sections: [String] = []
+            let background = discussion.background.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+            if !background.isEmpty {
+                sections.append("배경 및 문제\n\(background)")
+            }
+            if !discussion.discussionFlow.isEmpty {
+                let flow = discussion.discussionFlow.enumerated()
+                    .map { "\($0.offset + 1). \($0.element)" }
+                    .joined(separator: "\n")
+                sections.append("논의 흐름\n\(flow)")
+            }
+            if !discussion.viewpoints.isEmpty {
+                sections.append(
+                    "주요 의견과 근거\n"
+                        + discussion.viewpoints.map { "• \($0)" }.joined(separator: "\n")
+                )
+            }
+            if let conclusion = discussion.conclusion?.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            ), !conclusion.isEmpty {
+                sections.append("결론 또는 현재 상태\n\(conclusion)")
+            }
+
+            let content = sections.isEmpty ? "상세 내용 없음" : sections.joined(separator: "\n\n")
+            for chunk in chunks(content, limit: 1_800) {
+                blocks.append(block(type: "paragraph", text: chunk))
+            }
+        }
     }
 
     private func additionalPropertyValue(

@@ -109,10 +109,16 @@ Scripts/init-config.sh "/private/path/to/config.json"
 
 환경변수도 지원하며 설정 파일보다 우선합니다.
 
-- `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_PROMPT_PATH`
+- `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS`, `GEMINI_PROMPT_PATH`
 - `NOTION_API_KEY`, `NOTION_DATA_SOURCE_ID`, `NOTION_DATABASE_ID`
 - `MEETING_INBOX_PATH`, `MEETING_STATE_PATH`, `MEETING_LOG_PATH`
 - `VOICE_MEMOS_PATH`, `VOICE_MEMOS_METADATA_PATH`, `VOICE_MEMOS_FOLDER_NAME`
+
+`GEMINI_FALLBACK_MODELS`는 쉼표로 구분합니다. 기본값은
+`gemini-3.5-flash,gemini-3.5-flash-lite`이며, 기본 모델이 재시도 후에도
+HTTP 429를 반환할 때 순서대로 전환합니다. 30분을 초과한 호환 음성은 로컬 임시
+파일로 30분씩 나누어 상세 분석한 뒤 전체 주제 흐름을 다시 병합하며, 임시 파일은
+처리 직후 삭제합니다.
 
 `VOICE_MEMOS_PATH` 기본값은 다음과 같습니다.
 

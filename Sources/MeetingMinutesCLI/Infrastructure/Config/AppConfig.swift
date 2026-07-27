@@ -5,6 +5,7 @@ struct AppConfig {
     struct Gemini {
         let apiKey: String
         let model: String
+        let fallbackModels: [String]
         let promptURL: URL
         let requestTimeoutSeconds: TimeInterval
         let fileProcessingTimeoutSeconds: TimeInterval
@@ -56,6 +57,7 @@ struct FileConfig: Decodable {
     struct Gemini: Decodable {
         var apiKey: String?
         var model: String?
+        var fallbackModels: [String]?
         var promptPath: String?
         var requestTimeoutSeconds: TimeInterval?
         var fileProcessingTimeoutSeconds: TimeInterval?

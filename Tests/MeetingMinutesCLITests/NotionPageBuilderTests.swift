@@ -40,6 +40,22 @@ final class NotionPageBuilderTests: XCTestCase {
             workCategories: [.backend],
             skipReason: nil,
             summary: "인증 API 구조를 논의했습니다.",
+            topicDiscussions: [
+                TopicDiscussion(
+                    topic: "토큰 만료 정책",
+                    timeRange: "00:05:00~00:18:00",
+                    background: "보안성과 사용자 편의의 균형이 필요했습니다.",
+                    discussionFlow: [
+                        "30분 만료안을 제안했습니다.",
+                        "잦은 재인증 우려가 제기됐습니다."
+                    ],
+                    viewpoints: [
+                        "보안 관점에서는 짧은 만료 시간이 필요하다는 의견",
+                        "사용성 관점에서는 갱신 정책이 필요하다는 의견"
+                    ],
+                    conclusion: "액세스 토큰은 30분으로 정했습니다."
+                )
+            ],
             keyDiscussionPoints: ["토큰 만료 정책"],
             decisions: ["액세스 토큰 수명을 30분으로 설정"],
             actionItems: [
@@ -89,5 +105,7 @@ final class NotionPageBuilderTests: XCTestCase {
             properties["원본 파일명"] as? [String: Any]
         )
         XCTAssertNotNil(sourceFileName["rich_text"] as? [[String: Any]])
+        XCTAssertTrue(String(data: data, encoding: .utf8)?.contains("주제별 상세 논의") == true)
+        XCTAssertTrue(String(data: data, encoding: .utf8)?.contains("잦은 재인증 우려") == true)
     }
 }

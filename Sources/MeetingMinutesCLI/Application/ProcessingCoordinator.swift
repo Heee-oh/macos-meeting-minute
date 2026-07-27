@@ -281,7 +281,7 @@ final class ProcessingCoordinator {
                         "Gemini 처리에 필요한 음성 파일이 없습니다."
                     )
                 }
-                let minutes = try await gemini.generateMinutes(
+                let generated = try await gemini.generateMinutes(
                     audioURL: audioURL,
                     audioFormat: format,
                     prompt: prompt
@@ -289,14 +289,14 @@ final class ProcessingCoordinator {
                 let result = StoredMeetingResult(
                     contentHash: job.contentHash,
                     promptHash: promptHash,
-                    model: config.gemini.model,
-                    minutes: minutes
+                    model: generated.model,
+                    minutes: generated.minutes
                 )
                 let checksum = try store.saveResult(result)
                 job.resultChecksum = checksum
                 job.stage = .geminiResultSaved
                 job.promptHash = promptHash
-                job.geminiModel = config.gemini.model
+                job.geminiModel = generated.model
                 job.updatedAt = Date()
                 try store.saveJob(job)
                 storedResult = result

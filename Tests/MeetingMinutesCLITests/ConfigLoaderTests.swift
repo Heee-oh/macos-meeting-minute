@@ -76,11 +76,34 @@ final class ConfigLoaderTests: XCTestCase {
         )
         XCTAssertEqual(loaded.collector.voiceMemosFolderName, "회의록")
         XCTAssertEqual(
+            loaded.gemini.fallbackModels,
+            ["gemini-3.5-flash", "gemini-3.5-flash-lite"]
+        )
+        XCTAssertEqual(
             loaded.notion.additionalProperties,
             [
                 NotionAdditionalProperty(name: "생성 날짜", valueSource: .createdTime),
                 NotionAdditionalProperty(name: "회의 날짜", valueSource: .recordingDate)
             ]
         )
+    }
+
+    func testFallbackModelsCanBeOverriddenByEnvironment() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let inbox = root.appendingPathComponent("inbox", isDirectory: true)
+
+        let loaded = try ConfigLoader(
+            environment: [
+                "MEETING_INBOX_PATH": inbox.path,
+                "GEMINI_MODEL": "primary-model",
+                "GEMINI_FALLBACK_MODELS": " fallback-a, primary-model, fallback-b "
+            ]
+        ).load(configPath: nil, requiresRemoteServices: false)
+
+        XCTAssertEqual(loaded.gemini.model, "primary-model")
+        XCTAssertEqual(loaded.gemini.fallbackModels, ["fallback-a", "fallback-b"])
     }
 }
